@@ -35,6 +35,8 @@ function redirectByRole(role) {
   const routes = {
     Patient: 'dashboard.html',
     Staff: 'staff.html',
+    Receptionist: 'receptionist.html',
+    Nurse: 'nurse.html',
     Doctor: 'doctor.html',
     Admin: 'admin.html',
   };

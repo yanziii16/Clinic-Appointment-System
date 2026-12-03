@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nurse Workspace | MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="nurse.html" class="brand"><span class="brand-badge">MQ</span> MediQueue CARE</a>
+    <nav class="nav-links"><a href="nurse.html" class="active">Nurse Workspace</a><a href="receptionist.html">Reception</a><a href="queue.html">Live Queue</a></nav>
+    <div class="user-bar"><span id="navUserName" class="muted"></span><button class="btn btn-outline btn-sm" onclick="logoutUser()">Logout</button></div>
+  </header>
+
+  <main class="container">
+    <div class="workspace-hero">
+      <div><div class="workspace-kicker">Clinical support</div><h1>Nurse Workspace</h1><p class="workspace-subtitle">Review patients in the clinic queue and prepare an initial assessment before the doctor's consultation.</p></div>
+      <div class="workspace-actions"><input type="date" id="nurseDate" style="width:auto" /><button class="btn btn-outline" id="refreshNurse">Refresh queue</button></div>
+    </div>
+    <div id="nurseAlert" class="alert"></div>
+
+    <div class="grid-4">
+      <div class="card stat-card"><div class="stat-icon">◷</div><div class="kpi-label">Awaiting assessment</div><div class="kpi-value" id="nWaiting">—</div></div>
+      <div class="card stat-card"><div class="stat-icon">♥</div><div class="kpi-label">In consultation</div><div class="kpi-value" id="nServing">—</div></div>
+      <div class="card stat-card"><div class="stat-icon">✓</div><div class="kpi-label">Completed</div><div class="kpi-value" id="nCompleted">—</div></div>
+      <div class="card stat-card"><div class="stat-icon">▣</div><div class="kpi-label">Total in queue</div><div class="kpi-value" id="nTotal">—</div></div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="section-heading"><h2>Patients for assessment</h2><span class="status-pill waiting">Waiting</span></div>
+        <p class="muted">Select a patient to review their appointment details. Only queue information available from the current backend is displayed.</p>
+        <div class="table-wrap"><table><thead><tr><th>Queue</th><th>Patient</th><th>Time</th><th>Service</th><th>Action</th></tr></thead><tbody id="nurseQueueBody"><tr><td colspan="5" class="muted">Loading queue...</td></tr></tbody></table></div>
+      </section>
+      <section class="card">
+        <div class="section-heading"><h2>Selected patient</h2><span id="selectedStatus" class="status-pill">Not selected</span></div>
+        <div id="selectedPatient" class="empty-state"><div class="empty-icon">♧</div><strong>No patient selected</strong><p>Choose a patient from the queue to view their details.</p></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="section-heading"><div><h2>Initial nursing assessment</h2><p class="muted">Frontend preview of the assessment form.</p></div></div>
+      <div class="helper-note warning" style="margin-bottom:1rem"><strong>Prototype only:</strong> The uploaded backend does not yet include a verified endpoint or database table for storing vital signs and nursing notes. This form does not save medical records. Do not enter real patient health information until backend storage and access controls are implemented.</div>
+      <form id="assessmentForm">
+        <div class="form-grid">
+          <div class="form-group"><label for="assessmentPatient">Patient</label><input id="assessmentPatient" type="text" readonly placeholder="Select a patient above" /></div>
+          <div class="form-group"><label for="assessmentDate">Assessment date</label><input id="assessmentDate" type="date" required /></div>
+        </div>
+        <h3 style="margin:1.25rem 0 .75rem">Vital signs</h3>
+        <div class="vitals-grid">
+          <div class="vital-tile"><label for="bp">Blood pressure (mmHg)</label><input id="bp" type="text" placeholder="e.g. 120/80" /></div>
+          <div class="vital-tile"><label for="temperature">Temperature (°C)</label><input id="temperature" type="number" min="30" max="45" step="0.1" placeholder="36.8" /></div>
+          <div class="vital-tile"><label for="heartRate">Heart rate (bpm)</label><input id="heartRate" type="number" min="20" max="250" placeholder="72" /></div>
+          <div class="vital-tile"><label for="respRate">Respiratory rate (/min)</label><input id="respRate" type="number" min="5" max="80" placeholder="16" /></div>
+          <div class="vital-tile"><label for="spo2">Oxygen saturation (%)</label><input id="spo2" type="number" min="50" max="100" placeholder="98" /></div>
+          <div class="vital-tile"><label for="weight">Weight (kg)</label><input id="weight" type="number" min="0" max="500" step="0.1" placeholder="60.0" /></div>
+        </div>
+        <div class="form-grid" style="margin-top:1rem">
+          <div class="form-group"><label for="chiefComplaint">Chief complaint</label><textarea id="chiefComplaint" rows="3" placeholder="Patient's stated reason for visit"></textarea></div>
+          <div class="form-group"><label for="nursingNotes">Nursing notes</label><textarea id="nursingNotes" rows="3" placeholder="Initial observations (prototype only)"></textarea></div>
+        </div>
+        <div class="workspace-actions" style="margin-top:1rem"><button class="btn btn-primary" type="submit">Preview assessment</button><button class="btn btn-outline" type="reset">Clear form</button></div>
+      </form>
+      <div id="assessmentPreview" class="helper-note" style="display:none;margin-top:1rem" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    const nurseDate = document.getElementById('nurseDate');
+    let nurseRows = [];
+    let selectedNursePatient = null;
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function selectNursePatient(id) {
+      selectedNursePatient = nurseRows.find(row => Number(row.id) === Number(id)) || null;
+      const box = document.getElementById('selectedPatient');
+      if (!selectedNursePatient) { box.innerHTML = '<div class="empty-state">No patient selected.</div>'; return; }
+      const p = selectedNursePatient;
+      document.getElementById('selectedStatus').textContent = p.status || '—';
+      document.getElementById('assessmentPatient').value = p.patient_name || '';
+      document.getElementById('chiefComplaint').value = p.chief_concern || '';
+      box.innerHTML = `<div class="patient-cell"><strong>${esc(p.patient_name)}</strong><small>${esc(p.queue_code || 'No queue code')}</small></div><p><strong>Appointment:</strong> ${esc(formatTime12(p.start_time))}</p><p><strong>Practitioner:</strong> ${esc(p.doctor_name || '—')}</p><p><strong>Room:</strong> ${esc(p.room_label || '—')}</p><p><strong>Service:</strong> ${esc(p.service_name || '—')}</p><p><strong>Chief concern:</strong> ${esc(p.chief_concern || 'Not provided')}</p><div class="helper-note">Confirm patient identity and follow your clinic's approved triage and escalation protocols.</div>`;
+    }
+
+    async function loadNurseQueue() {
+      clearAlert('nurseAlert');
+      try {
+        const data = await loadQueue(nurseDate.value || todayISO());
+        nurseRows = Array.isArray(data.queue) ? data.queue : (Array.isArray(data.appointments) ? data.appointments : []);
+        const waiting = nurseRows.filter(x => ['Waiting','Confirmed'].includes(x.status)).length;
+        const serving = nurseRows.filter(x => x.status === 'Serving').length;
+        const completed = nurseRows.filter(x => x.status === 'Completed').length;
+        document.getElementById('nWaiting').textContent = waiting;
+        document.getElementById('nServing').textContent = serving;
+        document.getElementById('nCompleted').textContent = completed;
+        document.getElementById('nTotal').textContent = nurseRows.length;
+        const rows = nurseRows.filter(x => ['Waiting','Confirmed','Serving'].includes(x.status));
+        document.getElementById('nurseQueueBody').innerHTML = rows.length ? rows.map(p => `<tr><td><strong>${esc(p.queue_code || '—')}</strong></td><td>${esc(p.patient_name)}</td><td>${esc(formatTime12(p.start_time))}</td><td>${esc(p.service_name || '—')}</td><td><button class="btn btn-primary btn-sm" onclick="selectNursePatient(${Number(p.id)})">Review</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">No patients currently awaiting assessment.</td></tr>';
+        if (selectedNursePatient) selectNursePatient(selectedNursePatient.id);
+      } catch (err) { showAlert('nurseAlert', err.message, 'error'); }
+    }
+
+    document.getElementById('assessmentForm').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!selectedNursePatient) { showAlert('nurseAlert', 'Please select a patient before preparing an assessment.', 'error'); return; }
+      const preview = {
+        patient: selectedNursePatient.patient_name,
+        date: document.getElementById('assessmentDate').value,
+        bloodPressure: document.getElementById('bp').value,
+        temperature: document.getElementById('temperature').value,
+        heartRate: document.getElementById('heartRate').value,
+        respiratoryRate: document.getElementById('respRate').value,
+        oxygenSaturation: document.getElementById('spo2').value,
+        weight: document.getElementById('weight').value,
+        complaint: document.getElementById('chiefComplaint').value,
+        notes: document.getElementById('nursingNotes').value
+      };
+      const out = document.getElementById('assessmentPreview');
+      out.style.display = 'block';
+      out.textContent = `Preview prepared for ${preview.patient}. This is not saved to the clinic database. Connect a secure nurse-assessment API before using this for real patient care.`;
+    });
+    document.getElementById('assessmentForm').addEventListener('reset', () => { document.getElementById('assessmentPreview').style.display = 'none'; });
+    document.getElementById('refreshNurse').addEventListener('click', loadNurseQueue);
+    nurseDate.addEventListener('change', loadNurseQueue);
+    (async () => { nurseDate.value = todayISO(); document.getElementById('assessmentDate').value = todayISO(); const user = await getCurrentUser(['Nurse','Admin']); if (user) loadNurseQueue(); })();
+  </script>
+</body>
+</html>
