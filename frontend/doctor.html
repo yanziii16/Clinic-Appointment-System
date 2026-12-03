@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Console | MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="doctor.html" class="brand"><span class="brand-badge">MQ</span> MediQueue CARE</a>
+    <nav class="nav-links">
+      <a href="doctor.html" class="active">My Schedule</a>
+      <a href="queue.html">Live Queue</a>
+    </nav>
+    <div class="user-bar">
+      <span id="navUserName" class="muted"></span>
+      <button class="btn btn-outline btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 id="docHeading">Practitioner Consultation View</h1>
+        <p id="docSubheading" class="muted">Loading practitioner profile...</p>
+      </div>
+      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <input type="date" id="docDate" style="width:auto;" />
+        <select id="availabilitySelect" style="width:auto;">
+          <option value="Available">Available</option>
+          <option value="In consultation">In consultation</option>
+          <option value="On break">On break</option>
+          <option value="Offline">Offline</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="docAlert" class="alert"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Current Patient Overview</h3>
+        <div id="currentPatientBox" class="muted">No patient currently being served.</div>
+      </div>
+
+      <div class="card">
+        <h3>Today's Summary</h3>
+        <p style="font-size:1.5rem; font-weight:700;" id="docApptCount">0</p>
+        <p class="muted">Scheduled &amp; active consultations today</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Today's Patient Schedule</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Queue</th>
+              <th>Time</th>
+              <th>Patient</th>
+              <th>Service</th>
+              <th>Chief Concern</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="docScheduleBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    const docDateInput = document.getElementById('docDate');
+    const availabilitySelect = document.getElementById('availabilitySelect');
+    let activeDoctorId = 0;
+
+    async function loadDoctorView() {
+      clearAlert('docAlert');
+      try {
+        const data = await apiRequest('dashboard.php', {
+          params: {
+            role: 'Doctor',
+            date: docDateInput.value || todayISO(),
+            doctor_id: activeDoctorId || '',
+          },
+        });
+
+        if (data.doctor) {
+          activeDoctorId = data.doctor.id;
+          document.getElementById('docHeading').textContent = data.doctor.doctor_name;
+          document.getElementById('docSubheading').textContent =
+            `${data.doctor.specialization} • ${data.doctor.room_label}`;
+          availabilitySelect.value = data.doctor.availability_status || 'Available';
+        }
+
+        document.getElementById('docApptCount').textContent = data.appointments_cnt ?? 0;
+
+        const cp = data.current_patient;
+        const cpBox = document.getElementById('currentPatientBox');
+        if (cp) {
+          cpBox.innerHTML = `
+            <strong>${cp.patient_name}</strong> (${cp.queue_code})<br/>
+            <span class="muted">Service: ${cp.service_name} • Concern: ${cp.chief_concern || 'None noted'}</span><br/>
+            <span class="muted">Allergies: ${cp.allergies || 'None reported'}</span><br/>
+            <button class="btn btn-emerald btn-sm" style="margin-top:0.75rem;" onclick="markPatientStatus(${cp.id}, 'Completed')">
+              Mark Consultation Completed
+            </button>`;
+        } else {
+          cpBox.textContent = 'No patient currently being served.';
+        }
+
+        const tbody = document.getElementById('docScheduleBody');
+        if (!data.schedule.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="muted">No patients scheduled for this date.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.schedule.map((row) => `
+          <tr>
+            <td><strong>${row.queue_code || '—'}</strong></td>
+            <td>${formatTime12(row.start_time)}</td>
+            <td>${row.patient_name}</td>
+            <td>${row.service_name}</td>
+            <td>${row.chief_concern || '—'}</td>
+            <td>${badgeHtml(row.status)}</td>
+            <td style="display:flex; gap:0.35rem;">
+              ${row.status !== 'Serving' && row.status !== 'Completed' ? `<button class="btn btn-primary btn-sm" onclick="markPatientStatus(${row.id}, 'Serving')">Serve</button>` : ''}
+              ${row.status !== 'Completed' ? `<button class="btn btn-emerald btn-sm" onclick="markPatientStatus(${row.id}, 'Completed')">Complete</button>` : ''}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showAlert('docAlert', err.message, 'error');
+      }
+    }
+
+    async function markPatientStatus(appointmentId, status) {
+      try {
+        await apiRequest('queue.php', {
+          method: 'PATCH',
+          body: { appointment_id: appointmentId, status },
+        });
+        loadDoctorView();
+      } catch (err) {
+        showAlert('docAlert', err.message, 'error');
+      }
+    }
+
+    availabilitySelect.addEventListener('change', async () => {
+      if (!activeDoctorId) return;
+      try {
+        await apiRequest('catalog.php', {
+          method: 'PATCH',
+          params: { type: 'doctor_availability' },
+          body: { id: activeDoctorId, availability_status: availabilitySelect.value },
+        });
+        showAlert('docAlert', `Availability updated to "${availabilitySelect.value}".`, 'success');
+      } catch (err) {
+        showAlert('docAlert', err.message, 'error');
+      }
+    });
+
+    docDateInput.addEventListener('change', loadDoctorView);
+
+    (async () => {
+      docDateInput.value = todayISO();
+      const user = await getCurrentUser(['Doctor', 'Admin']);
+      if (user) loadDoctorView();
+    })();
+  </script>
+</body>
+</html>

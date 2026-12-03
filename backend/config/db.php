@@ -5,7 +5,6 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Allow local dev origins cleanly while supporting session cookies
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = [
     'http://localhost',
@@ -29,7 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-// Convert uncaught PHP warnings/errors into clean JSON responses
 set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
     if (!(error_reporting() & $severity)) {
         return false;
@@ -47,7 +45,7 @@ function getDB(): PDO {
     static $pdo = null;
     if ($pdo === null) {
         $host = '127.0.0.1';
-        $port = '3307'; // Matches phpMyAdmin server 127.0.0.1:3307
+        $port = '3307';
         $db   = 'mediqueue_db';
         $user = 'root';
         $pass = '';

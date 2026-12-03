@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In | MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div style="margin-bottom: 1.25rem;">
+        <div class="brand" style="margin-bottom: 0.35rem;">
+          <span class="brand-badge">MQ</span> MediQueue CARE
+        </div>
+        <p class="muted">Clinic Appointment &amp; Patient Queue Management</p>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabLogin">Sign In</button>
+        <button type="button" class="tab-btn" id="tabRegister">Create Patient Account</button>
+      </div>
+
+      <div id="authAlert" class="alert"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" required placeholder="alex.morgan@email.com" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required placeholder="Enter your password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Sign In</button>
+      </form>
+
+      <form id="registerForm" style="display: none;">
+        <div class="form-group">
+          <label for="regName">Full Name</label>
+          <input type="text" id="regName" required placeholder="Juan Dela Cruz" />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Email Address</label>
+          <input type="email" id="regEmail" required placeholder="patient@email.com" />
+        </div>
+        <div class="form-group">
+          <label for="regPhone">Phone Number (optional)</label>
+          <input type="text" id="regPhone" placeholder="0917-000-0000" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Password (min 6 characters)</label>
+          <input type="password" id="regPassword" minlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-emerald" style="width: 100%;">Register &amp; Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const tabLogin = document.getElementById('tabLogin');
+    const tabRegister = document.getElementById('tabRegister');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+
+    tabLogin.addEventListener('click', () => {
+      clearAlert('authAlert');
+      tabLogin.classList.add('active');
+      tabRegister.classList.remove('active');
+      loginForm.style.display = 'block';
+      registerForm.style.display = 'none';
+    });
+
+    tabRegister.addEventListener('click', () => {
+      clearAlert('authAlert');
+      tabRegister.classList.add('active');
+      tabLogin.classList.remove('active');
+      registerForm.style.display = 'block';
+      loginForm.style.display = 'none';
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAlert('authAlert');
+      try {
+        const res = await apiRequest('auth.php', {
+          method: 'POST',
+          params: { action: 'login' },
+          body: {
+            email: document.getElementById('loginEmail').value.trim(),
+            password: document.getElementById('loginPassword').value,
+          },
+        });
+        redirectByRole(res.user.role);
+      } catch (err) {
+        showAlert('authAlert', err.message, 'error');
+      }
+    });
+
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAlert('authAlert');
+      try {
+        const res = await apiRequest('auth.php', {
+          method: 'POST',
+          params: { action: 'register' },
+          body: {
+            full_name: document.getElementById('regName').value.trim(),
+            email: document.getElementById('regEmail').value.trim(),
+            phone: document.getElementById('regPhone').value.trim(),
+            password: document.getElementById('regPassword').value,
+          },
+        });
+        redirectByRole(res.user.role);
+      } catch (err) {
+        showAlert('authAlert', err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

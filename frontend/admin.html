@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Console | MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="admin.html" class="brand"><span class="brand-badge">MQ</span> MediQueue CARE</a>
+    <nav class="nav-links">
+      <a href="admin.html" class="active">Admin Console</a>
+      <a href="staff.html">Staff View</a>
+      <a href="queue.html">Live Queue</a>
+      <a href="reports.html">Reports</a>
+    </nav>
+    <div class="user-bar">
+      <span id="navUserName" class="muted"></span>
+      <button class="btn btn-outline btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Clinic Administration</h1>
+        <p>Manage practitioners, staff, services, and weekly schedules.</p>
+      </div>
+    </div>
+
+    <div id="adminAlert" class="alert"></div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="kpi-label">Total Patients</div>
+        <div class="kpi-value" id="admPatients">0</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">New Patients (Month)</div>
+        <div class="kpi-value" id="admNewPatients">0</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Active Doctors</div>
+        <div class="kpi-value" id="admDoctors">0</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Month Appointments</div>
+        <div class="kpi-value" id="admMonthAppts">0</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Add Practitioner</h2>
+        <form id="addDoctorForm">
+          <div class="form-group">
+            <label for="docName">Full Name</label>
+            <input type="text" id="docName" required placeholder="Dr. Jane Reyes" />
+          </div>
+          <div class="form-group">
+            <label for="docEmail">Email</label>
+            <input type="email" id="docEmail" required placeholder="dr.reyes@mediqueue.local" />
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="form-group">
+              <label for="docSpec">Specialization</label>
+              <input type="text" id="docSpec" required placeholder="General Medicine" />
+            </div>
+            <div class="form-group">
+              <label for="docRoom">Room</label>
+              <input type="text" id="docRoom" value="Room 01" required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Save Doctor</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Add Clinic Service</h2>
+        <form id="addServiceForm">
+          <div class="form-group">
+            <label for="svcName">Service Name</label>
+            <input type="text" id="svcName" required placeholder="General Consultation" />
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="form-group">
+              <label for="svcDuration">Duration (minutes)</label>
+              <input type="number" id="svcDuration" value="30" min="5" required />
+            </div>
+            <div class="form-group">
+              <label for="svcType">Visit Type</label>
+              <input type="text" id="svcType" value="In-clinic appointment" required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-emerald" style="width:100%;">Save Service</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:1.5rem;">
+      <h2>Add Doctor Schedule</h2>
+      <form id="addScheduleForm" class="grid-4" style="margin-bottom:0; align-items:end;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="schedDoctor">Doctor</label>
+          <select id="schedDoctor" required></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="schedDay">Day of Week</label>
+          <select id="schedDay" required>
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+            <option value="0">Sunday</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="schedStart">Start Time</label>
+          <input type="time" id="schedStart" value="09:00" required />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="schedEnd">End Time</label>
+          <input type="time" id="schedEnd" value="17:00" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Add Schedule</button>
+      </form>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Doctors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Specialization</th><th>Room</th></tr></thead>
+            <tbody id="adminDoctorsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Services</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Service</th><th>Duration</th><th>Type</th></tr></thead>
+            <tbody id="adminServicesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    async function loadAdmin() {
+      clearAlert('adminAlert');
+      try {
+        const data = await apiRequest('dashboard.php', {
+          params: { role: 'Admin', date: todayISO() },
+        });
+
+        document.getElementById('admPatients').textContent = data.kpis.total_patients ?? 0;
+        document.getElementById('admNewPatients').textContent = data.kpis.new_patients_month ?? 0;
+        document.getElementById('admDoctors').textContent = data.kpis.active_doctors ?? 0;
+        document.getElementById('admMonthAppts').textContent = data.kpis.month_appointments ?? 0;
+
+        document.getElementById('schedDoctor').innerHTML = data.doctors.map(
+          (d) => `<option value="${d.id}">${d.full_name} (${d.room_label})</option>`
+        ).join('');
+
+        document.getElementById('adminDoctorsBody').innerHTML = data.doctors.map(
+          (d) => `<tr><td>${d.full_name}</td><td>${d.specialization}</td><td>${d.room_label}</td></tr>`
+        ).join('');
+
+        document.getElementById('adminServicesBody').innerHTML = data.services.map(
+          (s) => `<tr><td>${s.name}</td><td>${s.duration_minutes} min</td><td>${s.visit_type}</td></tr>`
+        ).join('');
+      } catch (err) {
+        showAlert('adminAlert', err.message, 'error');
+      }
+    }
+
+    document.getElementById('addDoctorForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiRequest('catalog.php', {
+          method: 'POST',
+          params: { type: 'doctor' },
+          body: {
+            full_name: document.getElementById('docName').value.trim(),
+            email: document.getElementById('docEmail').value.trim(),
+            specialization: document.getElementById('docSpec').value.trim(),
+            room_label: document.getElementById('docRoom').value.trim(),
+          },
+        });
+        e.target.reset();
+        showAlert('adminAlert', 'Doctor added.', 'success');
+        loadAdmin();
+      } catch (err) {
+        showAlert('adminAlert', err.message, 'error');
+      }
+    });
+
+    document.getElementById('addServiceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiRequest('catalog.php', {
+          method: 'POST',
+          params: { type: 'service' },
+          body: {
+            name: document.getElementById('svcName').value.trim(),
+            duration_minutes: Number(document.getElementById('svcDuration').value),
+            visit_type: document.getElementById('svcType').value.trim(),
+          },
+        });
+        e.target.reset();
+        showAlert('adminAlert', 'Service added.', 'success');
+        loadAdmin();
+      } catch (err) {
+        showAlert('adminAlert', err.message, 'error');
+      }
+    });
+
+    document.getElementById('addScheduleForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiRequest('catalog.php', {
+          method: 'POST',
+          params: { type: 'schedule' },
+          body: {
+            doctor_id: Number(document.getElementById('schedDoctor').value),
+            day_of_week: Number(document.getElementById('schedDay').value),
+            start_time: `${document.getElementById('schedStart').value}:00`,
+            end_time: `${document.getElementById('schedEnd').value}:00`,
+            slot_minutes: 30,
+          },
+        });
+        showAlert('adminAlert', `Schedule saved (${days[Number(document.getElementById('schedDay').value)]}).`, 'success');
+      } catch (err) {
+        showAlert('adminAlert', err.message, 'error');
+      }
+    });
+
+    (async () => {
+      const user = await getCurrentUser(['Admin']);
+      if (user) loadAdmin();
+    })();
+  </script>
+</body>
+</html>

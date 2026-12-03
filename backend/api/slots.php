@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/../config/db.php';
 
 $doctorId  = (int)($_GET['doctor_id'] ?? 0);
@@ -6,7 +8,7 @@ $serviceId = (int)($_GET['service_id'] ?? 0);
 $date      = $_GET['date'] ?? '';
 
 if ($doctorId <= 0 || $serviceId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-    jsonResponse(['error' => 'doctor_id, service_id, and valid date (YYYY-MM-DD) are required'], 422);
+    jsonOut(['error' => 'doctor_id, service_id, and valid date (YYYY-MM-DD) are required'], 422);
 }
 
 $pdo = getDB();
@@ -15,19 +17,20 @@ $svcStmt = $pdo->prepare('SELECT duration_minutes FROM services WHERE id = ? AND
 $svcStmt->execute([$serviceId]);
 $service = $svcStmt->fetch();
 if (!$service) {
-    jsonResponse(['error' => 'Service not found'], 404);
+    jsonOut(['error' => 'Service not found'], 404);
 }
 $duration = (int)$service['duration_minutes'];
 
 $dayOfWeek = (int)date('w', strtotime($date));
 $schedStmt = $pdo->prepare(
-    'SELECT start_time, end_time, slot_minutes FROM doctor_schedules WHERE doctor_id = ? AND day_of_week = ?'
+    'SELECT start_time, end_time, break_start, break_end, slot_minutes
+     FROM doctor_schedules WHERE doctor_id = ? AND day_of_week = ?'
 );
 $schedStmt->execute([$doctorId, $dayOfWeek]);
 $schedules = $schedStmt->fetchAll();
 
 if (!$schedules) {
-    jsonResponse(['date' => $date, 'slots' => []]);
+    jsonOut(['date' => $date, 'doctor_id' => $doctorId, 'slots' => []]);
 }
 
 $bookedStmt = $pdo->prepare(
@@ -40,13 +43,20 @@ $booked = $bookedStmt->fetchAll();
 
 $availableSlots = [];
 foreach ($schedules as $sch) {
-    $step      = max(15, (int)$sch['slot_minutes']) * 60;
-    $winStart  = strtotime("{$date} {$sch['start_time']}");
-    $winEnd    = strtotime("{$date} {$sch['end_time']}");
+    $step     = max(15, (int)$sch['slot_minutes']) * 60;
+    $winStart = strtotime("{$date} {$sch['start_time']}");
+    $winEnd   = strtotime("{$date} {$sch['end_time']}");
+
+    $brkStart = !empty($sch['break_start']) ? strtotime("{$date} {$sch['break_start']}") : null;
+    $brkEnd   = !empty($sch['break_end']) ? strtotime("{$date} {$sch['break_end']}") : null;
 
     for ($t = $winStart; $t + ($duration * 60) <= $winEnd; $t += $step) {
         $slotStart = $t;
         $slotEnd   = $t + ($duration * 60);
+
+        if ($brkStart !== null && $brkEnd !== null && $slotStart < $brkEnd && $slotEnd > $brkStart) {
+            continue;
+        }
 
         $overlaps = false;
         foreach ($booked as $b) {
@@ -68,4 +78,4 @@ foreach ($schedules as $sch) {
     }
 }
 
-jsonResponse(['date' => $date, 'doctor_id' => $doctorId, 'slots' => $availableSlots]);
+jsonOut(['date' => $date, 'doctor_id' => $doctorId, 'slots' => $availableSlots]);

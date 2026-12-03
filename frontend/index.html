@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div class="auth-wrapper">
+    <p class="muted">Loading MediQueue CARE...</p>
+  </div>
+  <script src="js/app.js"></script>
+  <script>
+    (async () => {
+      try {
+        const { user } = await apiRequest('auth.php', { params: { action: 'me' } });
+        redirectByRole(user.role);
+      } catch (_) {
+        window.location.href = 'login.html';
+      }
+    })();
+  </script>
+</body>
+</html>

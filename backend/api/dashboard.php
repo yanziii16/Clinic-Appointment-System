@@ -1,9 +1,11 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/../config/db.php';
 
-$user = requireUser();
-$pdo  = getDB();
-$role = $_GET['role'] ?? $user['role'];
+$user  = requireUser();
+$pdo   = getDB();
+$role  = $_GET['role'] ?? $user['role'];
 $today = $_GET['date'] ?? date('Y-m-d');
 
 if ($role === 'Patient') {

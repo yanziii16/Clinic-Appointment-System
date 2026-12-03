@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/../config/db.php';
 
 requireRole(['Staff', 'Admin']);
@@ -8,10 +10,10 @@ $startDate = $_GET['start_date'] ?? date('Y-m-01');
 $endDate   = $_GET['end_date'] ?? date('Y-m-d');
 $doctorId  = (int)($_GET['doctor_id'] ?? 0);
 
-$where = "WHERE appointment_date BETWEEN ? AND ?";
+$where = 'WHERE appointment_date BETWEEN ? AND ?';
 $params = [$startDate, $endDate];
 if ($doctorId > 0) {
-    $where .= " AND doctor_id = ?";
+    $where .= ' AND doctor_id = ?';
     $params[] = $doctorId;
 }
 
@@ -59,8 +61,8 @@ $monthlyStmt = $pdo->prepare(
 $monthlyStmt->execute([$sixMonthsAgo, $endDate]);
 
 jsonOut([
-    'kpis'           => $kpis,
-    'daily_volume'   => $dailyStmt->fetchAll(),
-    'by_doctor'      => $docStmt->fetchAll(),
-    'monthly_trend'  => $monthlyStmt->fetchAll(),
+    'kpis'          => $kpis,
+    'daily_volume'  => $dailyStmt->fetchAll(),
+    'by_doctor'     => $docStmt->fetchAll(),
+    'monthly_trend' => $monthlyStmt->fetchAll(),
 ]);

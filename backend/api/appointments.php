@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/../config/db.php';
 
 $user   = requireUser();
@@ -22,7 +24,6 @@ if ($method === 'POST' && ($action === 'book' || $action === 'walk_in')) {
         jsonOut(['error' => 'Doctor, service, date, and time are required'], 422);
     }
 
-    // Resolve or create patient account for walk-ins
     if ($isWalkIn) {
         $pName  = trim($input['patient_name'] ?? '');
         $pPhone = trim($input['phone'] ?? '');
@@ -35,11 +36,17 @@ if ($method === 'POST' && ($action === 'book' || $action === 'walk_in')) {
             "INSERT INTO users (patient_code, full_name, email, password_hash, phone, role)
              VALUES (?, ?, ?, ?, ?, 'Patient')"
         );
-        $pIns->execute([$pCode, $pName, $dummyEmail, password_hash(bin2hex(random_bytes(8)), PASSWORD_DEFAULT), $pPhone ?: null]);
-        $patientId = (int)$pdo->lastInsertId();
+        $pIns->execute([
+            $pCode,
+            $pName,
+            $dummyEmail,
+            password_hash(bin2hex(random_bytes(8)), PASSWORD_DEFAULT),
+            $pPhone !== '' ? $pPhone : null,
+        ]);
+        $patientId   = (int)$pdo->lastInsertId();
         $patientName = $pName;
     } else {
-        $patientId = ($user['role'] === 'Patient') ? (int)$user['id'] : (int)($input['patient_id'] ?? $user['id']);
+        $patientId   = ($user['role'] === 'Patient') ? (int)$user['id'] : (int)($input['patient_id'] ?? $user['id']);
         $patientName = $user['full_name'];
     }
 
@@ -121,11 +128,15 @@ if ($method === 'PATCH' && in_array($action, ['reschedule', 'cancel'], true)) {
     $stmt = $pdo->prepare('SELECT * FROM appointments WHERE id = ?');
     $stmt->execute([$apptId]);
     $appt = $stmt->fetch();
-    if (!$appt) jsonOut(['error' => 'Not found'], 404);
+    if (!$appt) {
+        jsonOut(['error' => 'Not found'], 404);
+    }
 
     $isOwner = ((int)$appt['patient_id'] === (int)$user['id']);
     $isStaff = in_array($user['role'], ['Staff', 'Admin'], true);
-    if (!$isOwner && !$isStaff) jsonOut(['error' => 'Forbidden'], 403);
+    if (!$isOwner && !$isStaff) {
+        jsonOut(['error' => 'Forbidden'], 403);
+    }
 
     if ($action === 'cancel') {
         $pdo->prepare("UPDATE appointments SET status = 'Cancelled' WHERE id = ?")->execute([$apptId]);
@@ -140,6 +151,9 @@ if ($method === 'PATCH' && in_array($action, ['reschedule', 'cancel'], true)) {
     $dur = (int)($svc->fetchColumn() ?: 30);
 
     $ts = strtotime("{$newDate} {$newTime}");
+    if ($ts === false) {
+        jsonOut(['error' => 'Invalid date or time'], 422);
+    }
     $newStart = date('H:i:s', $ts);
     $newEnd   = date('H:i:s', $ts + ($dur * 60));
 

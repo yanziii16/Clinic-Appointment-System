@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/../config/db.php';
 
 $user   = requireRole(['Staff', 'Doctor', 'Admin']);
@@ -38,9 +40,9 @@ if ($method === 'GET') {
     $nextNum = (int)$nextSeqStmt->fetchColumn();
 
     jsonOut([
-        'date'             => $date,
-        'queue'            => $rows,
-        'next_queue_code'  => sprintf('Q%03d', $nextNum),
+        'date'            => $date,
+        'queue'           => $rows,
+        'next_queue_code' => sprintf('Q%03d', $nextNum),
     ]);
 }
 
@@ -51,7 +53,6 @@ if ($method === 'POST' && ($_GET['action'] ?? '') === 'call_next') {
 
     $pdo->beginTransaction();
 
-    // Complete currently serving patient(s) for that doctor (or all if doctor_id omitted)
     if ($doctorId > 0) {
         $comp = $pdo->prepare(
             "UPDATE appointments SET status = 'Completed', completed_at = NOW()
@@ -77,7 +78,8 @@ if ($method === 'POST' && ($_GET['action'] ?? '') === 'call_next') {
         $nextStmt = $pdo->prepare(
             "SELECT a.id, a.queue_code, pu.full_name AS patient_name
              FROM appointments a JOIN users pu ON pu.id = a.patient_id
-             WHERE a.appointment_date = ? AND status IN ('Waiting', 'Confirmed')
+             WHERE a.appointment_date = ?
+               AND status IN ('Waiting', 'Confirmed')
              ORDER BY a.queue_seq ASC, a.start_time ASC LIMIT 1 FOR UPDATE"
         );
         $nextStmt->execute([$date]);
@@ -120,7 +122,7 @@ if ($method === 'PATCH') {
     );
     $info->execute([$apptId]);
     if ($row = $info->fetch()) {
-        logClinicUpdate($pdo, "{$row['patient_name']} ({$row['queue_code']}) marked as {$status}");
+        logClinicUpdate($pdo, "{$row['full_name']} ({$row['queue_code']}) marked as {$status}");
     }
 
     jsonOut(['message' => 'Status updated', 'status' => $status]);

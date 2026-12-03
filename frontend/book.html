@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Appointment | MediQueue CARE</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="dashboard.html" class="brand"><span class="brand-badge">MQ</span> MediQueue CARE</a>
+    <nav class="nav-links">
+      <a href="dashboard.html">My Dashboard</a>
+      <a href="book.html" class="active">Book Appointment</a>
+    </nav>
+    <div class="user-bar">
+      <span id="navUserName" class="muted"></span>
+      <button class="btn btn-outline btn-sm" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <main class="container" style="max-width: 780px;">
+    <div class="page-header">
+      <div>
+        <h1>Book an Appointment</h1>
+        <p>Select a service, practitioner, date, and open time slot.</p>
+      </div>
+    </div>
+
+    <div id="bookAlert" class="alert"></div>
+
+    <div class="card">
+      <form id="bookingForm">
+        <div class="grid-2" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label for="serviceSelect">Clinic Service</label>
+            <select id="serviceSelect" required></select>
+          </div>
+          <div class="form-group">
+            <label for="doctorSelect">Practitioner</label>
+            <select id="doctorSelect" required></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="dateInput">Preferred Date</label>
+          <input type="date" id="dateInput" required />
+        </div>
+
+        <div class="form-group">
+          <label>Available Time Slots</label>
+          <div id="slotsContainer" class="slot-grid">
+            <span class="muted">Choose a service, doctor, and date to view open slots.</span>
+          </div>
+          <input type="hidden" id="selectedTime" required />
+        </div>
+
+        <div class="form-group">
+          <label for="concernInput">Chief Concern / Reason for Visit (optional)</label>
+          <textarea id="concernInput" rows="3" placeholder="Briefly describe your symptoms or reason for visit"></textarea>
+        </div>
+
+        <button type="submit" id="confirmBookingBtn" class="btn btn-primary" style="width: 100%;">Confirm Booking</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    const serviceSelect = document.getElementById('serviceSelect');
+    const doctorSelect = document.getElementById('doctorSelect');
+    const dateInput = document.getElementById('dateInput');
+    const slotsContainer = document.getElementById('slotsContainer');
+    const selectedTimeInput = document.getElementById('selectedTime');
+    const confirmBookingBtn = document.getElementById('confirmBookingBtn');
+
+    async function initCatalog() {
+      clearAlert('bookAlert');
+      dateInput.min = todayISO();
+      dateInput.value = todayISO();
+
+      try {
+        const data = await apiRequest('catalog.php');
+        const services = Array.isArray(data.services) ? data.services : [];
+        const doctors = Array.isArray(data.doctors) ? data.doctors : [];
+
+        serviceSelect.innerHTML = services.length
+          ? services.map((s) => `<option value="${s.id}">${s.name} (${s.duration_minutes} mins)</option>`).join('')
+          : '<option value="">No active services available</option>';
+
+        doctorSelect.innerHTML = doctors.length
+          ? doctors.map((d) => `<option value="${d.id}">${d.full_name} — ${d.specialization} (${d.room_label})</option>`).join('')
+          : '<option value="">No active practitioners available</option>';
+
+        if (!services.length || !doctors.length) {
+          slotsContainer.innerHTML = '<span class="muted">Add services, doctors, and schedules first to see available slots.</span>';
+          showAlert('bookAlert', 'Catalog is empty. Add services and practitioners in Admin or your database.', 'error');
+          confirmBookingBtn.disabled = true;
+          return;
+        }
+
+        confirmBookingBtn.disabled = false;
+        await refreshSlots();
+      } catch (err) {
+        serviceSelect.innerHTML = '<option value="">Unable to load services</option>';
+        doctorSelect.innerHTML = '<option value="">Unable to load practitioners</option>';
+        slotsContainer.innerHTML = `<span class="muted">${err.message}</span>`;
+        confirmBookingBtn.disabled = true;
+        showAlert('bookAlert', err.message, 'error');
+      }
+    }
+
+    async function refreshSlots() {
+      selectedTimeInput.value = '';
+      const doctorId = doctorSelect.value;
+      const serviceId = serviceSelect.value;
+      const date = dateInput.value;
+      if (!doctorId || !serviceId || !date) {
+        slotsContainer.innerHTML = '<span class="muted">Choose a service, doctor, and date to view open slots.</span>';
+        return;
+      }
+
+      slotsContainer.innerHTML = '<span class="muted">Loading slots...</span>';
+      try {
+        const res = await apiRequest('slots.php', {
+          params: { doctor_id: doctorId, service_id: serviceId, date },
+        });
+        const slots = Array.isArray(res.slots) ? res.slots : [];
+        if (!slots.length) {
+          slotsContainer.innerHTML = '<span class="muted">No available slots on this date. Try another day.</span>';
+          return;
+        }
+        slotsContainer.innerHTML = slots.map(
+          (slot) => `<button type="button" class="slot-btn" data-time="${slot.start_time}">${slot.label}</button>`
+        ).join('');
+
+        slotsContainer.querySelectorAll('.slot-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            slotsContainer.querySelectorAll('.slot-btn').forEach((b) => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            selectedTimeInput.value = btn.dataset.time;
+          });
+        });
+      } catch (err) {
+        slotsContainer.innerHTML = `<span class="muted">${err.message}</span>`;
+      }
+    }
+
+    serviceSelect.addEventListener('change', refreshSlots);
+    doctorSelect.addEventListener('change', refreshSlots);
+    dateInput.addEventListener('change', refreshSlots);
+
+    document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearAlert('bookAlert');
+      if (!selectedTimeInput.value) {
+        showAlert('bookAlert', 'Please select an available time slot first.', 'error');
+        return;
+      }
+
+      confirmBookingBtn.disabled = true;
+      try {
+        const res = await apiRequest('appointments.php', {
+          method: 'POST',
+          params: { action: 'book' },
+          body: {
+            doctor_id: Number(doctorSelect.value),
+            service_id: Number(serviceSelect.value),
+            appointment_date: dateInput.value,
+            start_time: selectedTimeInput.value,
+            chief_concern: document.getElementById('concernInput').value.trim(),
+          },
+        });
+        showAlert(
+          'bookAlert',
+          `Booked! Reference: ${res.reference_code} | Queue Token: ${res.queue_code}. Redirecting...`,
+          'success'
+        );
+        setTimeout(() => { window.location.href = 'dashboard.html'; }, 1400);
+      } catch (err) {
+        confirmBookingBtn.disabled = false;
+        showAlert('bookAlert', err.message, 'error');
+      }
+    });
+
+    (async () => {
+      const user = await getCurrentUser(['Patient', 'Admin']);
+      if (user) await initCatalog();
+    })();
+  </script>
+</body>
+</html>
